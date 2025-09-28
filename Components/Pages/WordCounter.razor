@@ -1,0 +1,99 @@
+@page "/text-analyzer"
+@using System.Text.RegularExpressions
+@using System.Linq
+@using System.Collections.Generic
+
+<h3>Text Analyzer</h3>
+
+<textarea @bind="InputText" @bind:event="oninput" rows="6" cols="60"></textarea>
+
+<br />
+<button class="btn btn-primary" @onclick="AnalyzeText">Analyze</button>
+<button class="btn btn-secondary ms-2" @onclick="Reset">Reset</button>
+
+@if (Analyzed)
+{
+    <h4>Results:</h4>
+    <p><b>Word Count:</b> @WordCount</p>
+    <p><b>Character Count:</b> @CharacterCount</p>
+    <p><b>Unique Words:</b> @UniqueWordCount</p>
+
+    @if (TopWords != null && TopWords.Any())
+    {
+        <h5>Top words</h5>
+        <table class="table table-sm">
+            <thead><tr><th>Word</th><th>Count</th></tr></thead>
+            <tbody>
+            @foreach (var kv in TopWords)
+            {
+                <tr><td>@kv.Key</td><td>@kv.Value</td></tr>
+            }
+            </tbody>
+        </table>
+    }
+
+    <details>
+        <summary>Debug: first 30 parsed tokens</summary>
+        <div style="white-space:normal">@LastWordsPreview</div>
+    </details>
+}
+
+@code {
+    private string InputText { get; set; } = string.Empty;
+    private int WordCount { get; set; }
+    private int CharacterCount { get; set; }
+    private int UniqueWordCount { get; set; }
+    private bool Analyzed { get; set; } = false;
+
+    // Top words (word -> count), ordered descending
+    private Dictionary<string,int> TopWords { get; set; } = new Dictionary<string,int>();
+    private string LastWordsPreview { get; set; } = string.Empty;
+
+    private void AnalyzeText()
+    {
+        var text = InputText ?? string.Empty;
+        CharacterCount = text.Length;
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            // Show zero results instead of nothing (helps debugging)
+            WordCount = 0;
+            UniqueWordCount = 0;
+            TopWords.Clear();
+            LastWordsPreview = "";
+            Analyzed = true;
+            StateHasChanged();
+            return;
+        }
+
+        // Use regex to extract tokens (words/numbers/apostrophes)
+        var matches = Regex.Matches(text, @"[A-Za-z0-9']+");
+        var words = matches.Select(m => m.Value).Where(w => !string.IsNullOrWhiteSpace(w)).ToArray();
+
+        WordCount = words.Length;
+        var normalized = words.Select(w => w.ToLowerInvariant());
+
+        UniqueWordCount = normalized.Distinct().Count();
+
+        TopWords = normalized
+            .GroupBy(w => w)
+            .Select(g => new { Word = g.Key, Count = g.Count() })
+            .OrderByDescending(x => x.Count)
+            .Take(10)
+            .ToDictionary(x => x.Word, x => x.Count);
+
+        LastWordsPreview = string.Join(", ", words.Take(30));
+        Analyzed = true;
+        StateHasChanged();
+    }
+
+    private void Reset()
+    {
+        InputText = string.Empty;
+        WordCount = CharacterCount = UniqueWordCount = 0;
+        TopWords.Clear();
+        LastWordsPreview = "";
+        Analyzed = false;
+        StateHasChanged();
+    }
+}
